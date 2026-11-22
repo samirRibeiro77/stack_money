@@ -1365,8 +1365,13 @@ abstract class AppLocalizations {
   /// AI context message.
   ///
   /// In en, this message translates to:
-  /// **'Plan name: {planName}\nBuckets: {bucketQty}\nHistory:'**
-  String contextMessage(Object bucketQty, Object planName);
+  /// **'Plan name: {planName}\nBuckets: {bucketQty}\nHistory: {from} -> {until}'**
+  String contextMessage(
+    Object bucketQty,
+    Object from,
+    Object planName,
+    Object until,
+  );
 
   /// AI context message for history.
   ///

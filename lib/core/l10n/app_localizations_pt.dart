@@ -712,8 +712,13 @@ class AppLocalizationsPt extends AppLocalizations {
   String get noCurrentPlan => 'Sem plano ativo';
 
   @override
-  String contextMessage(Object bucketQty, Object planName) {
-    return 'Nome do plano: $planName\nCaixinhas: $bucketQty\nHistórico:';
+  String contextMessage(
+    Object bucketQty,
+    Object from,
+    Object planName,
+    Object until,
+  ) {
+    return 'Nome do plano: $planName\nCaixinhas: $bucketQty\nHistórico: $from -> $until';
   }
 
   @override
