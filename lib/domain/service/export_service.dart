@@ -46,19 +46,10 @@ class ExportService {
       final isRecentFullSnapshot = (index+1) <= _kFullSnapshotTailCount;
 
       if (!isRecentFullSnapshot) {
-        return _toSummarizedSnapshotMap(snapshot);
+        return snapshot.toSummary();
       }
       return snapshot;
     }, growable: false);
-  }
-
-  History _toSummarizedSnapshotMap(History snapshot) {
-    return History.fromJson({
-      ModelKey.id: snapshot.id,
-      ModelKey.date: snapshot.date.toDate().toIso8601String(),
-      ModelKey.total: snapshot.total,
-      ModelKey.immediateLiquidityTotal: snapshot.immediateLiquidityTotal,
-    });
   }
 
   String _convertDataToExport({
