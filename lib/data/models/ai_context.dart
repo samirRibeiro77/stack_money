@@ -7,20 +7,23 @@ import 'package:stack_money/data/models/history.dart';
 import 'package:stack_money/data/models/salary_plan.dart';
 
 class AiContext {
+  final String userName;
   final SalaryPlan? currentPlan;
   final List<Bucket> buckets;
   final List<History> history;
 
   AiContext({
-    this.currentPlan,
+    required this.userName,
     required this.buckets,
     required this.history,
+    this.currentPlan,
   });
 
   Map<String, Object?> get toMap => {
     if (currentPlan != null) ExportKey.currentPlan: currentPlan!.toJson(),
     ExportKey.latestHistory: history.map((h) => h.toJson()).toList(),
     ExportKey.buckets: buckets.map((b) => b.toJson()).toList(),
+    ExportKey.userName: userName
   };
 
   String get json => jsonEncode(

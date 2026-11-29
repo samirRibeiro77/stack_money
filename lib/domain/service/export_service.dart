@@ -12,7 +12,6 @@ import 'package:stack_money/core/utils/sm_logger.dart';
 import 'package:stack_money/data/enum/export_parameters.dart';
 import 'package:stack_money/data/helper/export_key.dart';
 import 'package:stack_money/data/helper/firebase_key.dart';
-import 'package:stack_money/data/helper/model_key.dart';
 import 'package:stack_money/data/models/ai_context.dart';
 import 'package:stack_money/data/models/ai_export_model.dart';
 import 'package:stack_money/data/models/bucket.dart';
@@ -204,6 +203,7 @@ class ExportService {
 
   Future<AiContext> extractDataToAI() async {
     return AiContext(
+      userName: AppCoordinator.instance.user.value.name,
       currentPlan: AppCoordinator.instance.currentPlan.value,
       buckets: AppCoordinator.instance.buckets.value,
       history: _chronologicalHistory(),
@@ -220,7 +220,7 @@ class ExportService {
       systemPrompt: systemPrompt,
       plans: AppCoordinator.instance.plans.value,
       buckets: AppCoordinator.instance.buckets.value,
-      history: _chronologicalHistory(),
+      history: AppCoordinator.instance.history.value,
       chatName: chatName != null
           ? StackMoneyString.formatTitle(chatName)
           : chatName,
