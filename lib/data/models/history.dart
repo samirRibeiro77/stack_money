@@ -56,5 +56,14 @@ class History {
     };
   }
 
+  History toSummary() {
+    return History.fromJson({
+      ModelKey.id: id,
+      ModelKey.date: date,
+      ModelKey.total: total,
+      ModelKey.immediateLiquidityTotal: immediateLiquidityTotal,
+    });
+  }
+
   String get id => _id;
 }
