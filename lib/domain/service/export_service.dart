@@ -12,6 +12,7 @@ import 'package:stack_money/core/utils/sm_logger.dart';
 import 'package:stack_money/data/enum/export_parameters.dart';
 import 'package:stack_money/data/helper/export_key.dart';
 import 'package:stack_money/data/helper/firebase_key.dart';
+import 'package:stack_money/data/helper/model_key.dart';
 import 'package:stack_money/data/models/ai_context.dart';
 import 'package:stack_money/data/models/ai_export_model.dart';
 import 'package:stack_money/data/models/bucket.dart';
@@ -25,6 +26,40 @@ class ExportService {
 
   static const _fileName = 'stack_money';
   static const _defaultChat = 'personal_cfo';
+  static const _kContextHistoryLimit = 30;
+  static const _kFullSnapshotTailCount = 15;
+
+  List<History> _chronologicalHistory() {
+    final fbHistory = AppCoordinator.instance.history.value;
+    fbHistory.sort((a, b) => b.date.compareTo(a.date));
+
+    final history = fbHistory
+        .getRange(0, _kContextHistoryLimit)
+        .toList();
+
+    if (history.isEmpty) return const [];
+
+    final totalCount = history.length;
+
+    return List.generate(totalCount, (index) {
+      final snapshot = history[index];
+      final isRecentFullSnapshot = (index+1) <= _kFullSnapshotTailCount;
+
+      if (!isRecentFullSnapshot) {
+        return _toSummarizedSnapshotMap(snapshot);
+      }
+      return snapshot;
+    }, growable: false);
+  }
+
+  History _toSummarizedSnapshotMap(History snapshot) {
+    return History.fromJson({
+      ModelKey.id: snapshot.id,
+      ModelKey.date: snapshot.date.toDate().toIso8601String(),
+      ModelKey.total: snapshot.total,
+      ModelKey.immediateLiquidityTotal: snapshot.immediateLiquidityTotal,
+    });
+  }
 
   String _convertDataToExport({
     Map<String, Object?>? jsonMap,
@@ -108,10 +143,7 @@ class ExportService {
     buffer.write('/');
     buffer.write(name);
     buffer.write(
-      timestamp ? '_${Timestamp
-          .now()
-          .millisecondsSinceEpoch
-          .toString()}' : '',
+      timestamp ? '_${Timestamp.now().millisecondsSinceEpoch.toString()}' : '',
     );
     buffer.write('.${extension.name}');
 
@@ -124,7 +156,7 @@ class ExportService {
     try {
       final plans = AppCoordinator.instance.plans.value;
       final buckets = AppCoordinator.instance.buckets.value;
-      final history = AppCoordinator.instance.history.value;
+      final history = _chronologicalHistory();
 
       final file = await _createExportFile(
         text: _convertDataToExport(
@@ -164,8 +196,10 @@ class ExportService {
     );
   }
 
-  Future<ShareResult> shareChatMessages(String title,
-      List<ChatMessageModel> messages) async {
+  Future<ShareResult> shareChatMessages(
+    String title,
+    List<ChatMessageModel> messages,
+  ) async {
     return await shareFile(
       await _createExportFile(
         name: title,
@@ -178,13 +212,10 @@ class ExportService {
   }
 
   Future<AiContext> extractDataToAI() async {
-    final fbHistory = AppCoordinator.instance.history.value;
-    fbHistory.sort((a, b) => b.date.compareTo(a.date));
-
     return AiContext(
       currentPlan: AppCoordinator.instance.currentPlan.value,
       buckets: AppCoordinator.instance.buckets.value,
-      history: AppCoordinator.instance.history.value,
+      history: _chronologicalHistory(),
     );
   }
 
@@ -198,7 +229,7 @@ class ExportService {
       systemPrompt: systemPrompt,
       plans: AppCoordinator.instance.plans.value,
       buckets: AppCoordinator.instance.buckets.value,
-      history: AppCoordinator.instance.history.value,
+      history: _chronologicalHistory(),
       chatName: chatName != null
           ? StackMoneyString.formatTitle(chatName)
           : chatName,

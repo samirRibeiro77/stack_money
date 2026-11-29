@@ -14,8 +14,8 @@ class AiContext {
   AiContext({
     this.currentPlan,
     required this.buckets,
-    required List<History> history,
-  }) : history = history.getRange(0, 30).toList();
+    required this.history,
+  });
 
   Map<String, Object?> get toMap => {
     if (currentPlan != null) ExportKey.currentPlan: currentPlan!.toJson(),
