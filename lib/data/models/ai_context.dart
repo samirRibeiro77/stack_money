@@ -24,7 +24,7 @@ class AiContext {
     ExportKey.latestHistory: history.map((h) => h.toJson()).toList(),
     ExportKey.buckets: buckets.map((b) => b.toJson()).toList(),
     ExportKey.userName: userName,
-    ExportKey.currentPlan: Timestamp.now()
+    ExportKey.currentTimestamp: Timestamp.now()
   };
 
   String get json => jsonEncode(
