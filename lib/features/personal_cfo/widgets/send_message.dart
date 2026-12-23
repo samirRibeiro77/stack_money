@@ -39,6 +39,7 @@ class SendMessage extends StatelessWidget {
                 textCapitalization: TextCapitalization.sentences,
                 minLines: 1,
                 maxLines: 12,
+                scrollPadding: const EdgeInsets.only(bottom: AppSizes.x26),
                 style: textTheme.bodyMedium,
                 decoration: InputDecoration(
                   fillColor: Colors.transparent,

@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
+import 'package:stack_money/core/constants/app_sizes.dart';
 import 'package:stack_money/core/exceptions/exception_scope.dart';
 import 'package:stack_money/core/exceptions/stack_money_exception.dart';
 import 'package:stack_money/core/helpers/action_parser.dart';
@@ -38,12 +39,15 @@ class PersonalCfoManager {
   final messagesNotifier = ValueNotifier<List<ChatMessageModel>>([]);
   final _isStreaming = ValueNotifier(false);
   final _isArchived = ValueNotifier(false);
+  final _isAtBottom = ValueNotifier(true);
 
   List<ChatMessageModel> get messages => messagesNotifier.value;
 
   ValueListenable<bool> get isStreaming => _isStreaming;
 
   ValueListenable<bool> get isArchived => _isArchived;
+
+  ValueListenable<bool> get isAtBottom => _isAtBottom;
 
   late final TextEditingController titleController;
   late final TextEditingController messageController;
@@ -56,6 +60,8 @@ class PersonalCfoManager {
     titleController = TextEditingController(text: _thread.title);
     messageController = TextEditingController(text: '');
 
+    scrollController.addListener(_onScroll);
+
     _cfoService.initRemoteConfig();
     _getMessages();
     _listenToMessages();
@@ -67,7 +73,7 @@ class PersonalCfoManager {
       final messagesResult = await _cfoService.fetchMessages(_thread.id);
       final messages = messagesResult.getOrThrow();
       messagesNotifier.value = messages;
-      _scrollToBottom();
+      scrollToBottom();
     } on StackMoneyException catch (e) {
       if (_context.mounted) {
         _context.go(ErrorScreen.route, extra: e);
@@ -92,7 +98,7 @@ class PersonalCfoManager {
     _cfoService.getMessagesStream(_thread.id).listen((remoteMessages) {
       if (!_isStreaming.value) {
         messagesNotifier.value = remoteMessages;
-        _scrollToBottom();
+        scrollToBottom();
       }
     });
   }
@@ -168,7 +174,7 @@ class PersonalCfoManager {
       );
     } finally {
       _isStreaming.value = false;
-      _scrollToBottom();
+      scrollToBottom();
     }
   }
 
@@ -211,7 +217,7 @@ class PersonalCfoManager {
         );
 
     messagesNotifier.value = [...messages, userMessage];
-    _scrollToBottom();
+    scrollToBottom();
     await _cfoService.saveMessage(_thread.id, userMessage);
     return userMessage;
   }
@@ -220,7 +226,7 @@ class PersonalCfoManager {
   ChatMessageModel _addAiPlaceholderMessage() {
     final aiMessage = ChatMessageModel(sender: MessageSender.cfoAi, text: '');
     messagesNotifier.value = [...messagesNotifier.value, aiMessage];
-    _scrollToBottom();
+    scrollToBottom();
     return aiMessage;
   }
 
@@ -250,7 +256,7 @@ class PersonalCfoManager {
             text: accumulatedText.toString(),
           );
           messagesNotifier.value = updatedList;
-          _scrollToBottom();
+          scrollToBottom();
         }
       }
 
@@ -506,16 +512,30 @@ class PersonalCfoManager {
     }
   }
 
-  void _scrollToBottom() {
+  void scrollToBottom() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (scrollController.hasClients) {
+        final maxExtent =
+            scrollController.position.maxScrollExtent -
+            AppSizes.cfoMessagesMaxExtent;
+
         scrollController.animateTo(
-          scrollController.position.maxScrollExtent,
+          maxExtent,
           duration: const Duration(milliseconds: 250),
           curve: Curves.easeOut,
         );
       }
     });
+  }
+
+  void _onScroll() {
+    if (!scrollController.hasClients) return;
+
+    final position = scrollController.position;
+
+    _isAtBottom.value =
+        position.pixels >=
+        position.maxScrollExtent - AppSizes.cfoSendMaxBarHeight;
   }
 
   void dispose() {

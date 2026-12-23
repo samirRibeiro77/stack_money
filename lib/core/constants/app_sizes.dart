@@ -79,7 +79,9 @@ class AppSizes {
   static const double cfoAppBarHeight = 40.0;
   static const double cfoSendButton = 31.0;
   static const double cfoSendBarHeight = 50.0;
-  static const double cfoKeyboardOpen = 5.0;
+  static const double cfoSendMaxBarHeight = cfoSendBarHeight * 5;
+  static const double cfoMessagesMaxExtent = cfoSendBarHeight * 4;
+  static const double cfoKeyboardOpen = 10.0;
   static const double cfoKeyboardClosed = cfoKeyboardOpen * 3;
 
   /// --- Widgets ---

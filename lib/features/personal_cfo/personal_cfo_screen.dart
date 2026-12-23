@@ -10,6 +10,7 @@ import 'package:stack_money/features/personal_cfo/manager/personal_cfo_manager.d
 import 'package:stack_money/features/personal_cfo/widgets/ai_message.dart';
 import 'package:stack_money/features/personal_cfo/widgets/cfo_starter_suggestions_grid.dart';
 import 'package:stack_money/features/personal_cfo/widgets/chat_header.dart';
+import 'package:stack_money/features/personal_cfo/widgets/scroll_to_bottom_icon.dart';
 import 'package:stack_money/features/personal_cfo/widgets/send_message.dart';
 import 'package:stack_money/features/personal_cfo/widgets/user_message.dart';
 
@@ -47,7 +48,8 @@ class _PersonalCfoScreenState extends State<PersonalCfoScreen> {
     final double keyboardHeight = MediaQuery.of(context).viewInsets.bottom;
     final bool isKeyboardActive = keyboardHeight > 0;
     final double topSafeArea = MediaQuery.of(context).padding.top;
-    final double bottomSafeArea = MediaQuery.of(context).padding.bottom;
+    final double bottomSafeArea =
+        MediaQuery.of(context).padding.bottom + AppSizes.min;
 
     return PopScope(
       canPop: true,
@@ -97,7 +99,7 @@ class _PersonalCfoScreenState extends State<PersonalCfoScreen> {
                         AppSizes.sizedBoxMedium,
                     bottom:
                         bottomSafeArea +
-                        AppSizes.cfoSendBarHeight +
+                        AppSizes.cfoSendMaxBarHeight +
                         keyboardHeight,
                   ),
                   itemCount: messages.length,
@@ -105,7 +107,10 @@ class _PersonalCfoScreenState extends State<PersonalCfoScreen> {
                     final msg = messages[index];
 
                     if (msg.sender.isUser) {
-                      return UserMessage(msg: msg, onRetry: () => _manager.retrySendMessage(msg));
+                      return UserMessage(
+                        msg: msg,
+                        onRetry: () => _manager.retrySendMessage(msg),
+                      );
                     }
 
                     return AiMessage(
@@ -133,6 +138,18 @@ class _PersonalCfoScreenState extends State<PersonalCfoScreen> {
                     onSend: _manager.sendMessage,
                   );
                 },
+              ),
+            ),
+
+            /// Scroll to bottom
+            Positioned(
+              right: AppSizes.min,
+              bottom: isKeyboardActive
+                  ? keyboardHeight + AppSizes.cfoKeyboardOpen + AppSizes.x30
+                  : bottomSafeArea + AppSizes.x26,
+              child: ScrollToBottomIcon(
+                isAtBottom: _manager.isAtBottom,
+                onTap: _manager.scrollToBottom,
               ),
             ),
 
