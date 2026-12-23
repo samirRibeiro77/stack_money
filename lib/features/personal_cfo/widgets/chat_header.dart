@@ -14,7 +14,6 @@ import 'package:stack_money/features/plan_edit/widgets/editable_title.dart';
 class ChatHeader extends StatelessWidget {
   final String title;
   final bool isArchived;
-  final bool showTitle;
   final ValueChanged<String> saveTitle;
   final VoidCallback onAiShare;
   final VoidCallback onShare;
@@ -29,7 +28,6 @@ class ChatHeader extends StatelessWidget {
     required this.onShare,
     required this.toggleArchive,
     required this.onDelete,
-    this.showTitle = true,
     super.key,
   });
 
@@ -129,7 +127,7 @@ class ChatHeader extends StatelessWidget {
             ),
           ),
 
-          if (showTitle) ...[
+          if (title.isNotEmpty) ...[
             /// Title
             SizedBox(width: AppSizes.sizedBoxSmall),
             Expanded(
