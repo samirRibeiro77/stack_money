@@ -211,7 +211,7 @@
   "preview": "Prévia",
   "context": "Contexto",
   "noCurrentPlan": "Sem plano ativo",
-  "contextMessage": "Nome do plano: {planName}\nCaixinhas: {bucketQty}\nHistórico:",
+  "contextMessage": "Nome do plano: {planName}\nCaixinhas: {bucketQty}\nHistórico: {from} -> {until}",
   "contextHistory": "  • {date} -> {total}",
   "draft": "Rascunho: ",
   "targetGap": "Brecha: {value}",

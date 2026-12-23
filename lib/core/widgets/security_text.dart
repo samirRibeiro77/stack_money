@@ -29,6 +29,7 @@ class SecurityText extends StatelessWidget {
     return Text(
       isSecureActive ? _getMask(l10n) : text,
       style: style?.copyWith(color: isSecureActive ? mutedColor : activeColor),
+      overflow: TextOverflow.ellipsis,
     );
   }
 

@@ -710,8 +710,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String get noCurrentPlan => 'No current plan';
 
   @override
-  String contextMessage(Object bucketQty, Object planName) {
-    return 'Plan name: $planName\nBuckets: $bucketQty\nHistory:';
+  String contextMessage(
+    Object bucketQty,
+    Object from,
+    Object planName,
+    Object until,
+  ) {
+    return 'Plan name: $planName\nBuckets: $bucketQty\nHistory: $from -> $until';
   }
 
   @override
