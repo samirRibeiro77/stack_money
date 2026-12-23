@@ -27,6 +27,7 @@ class PersonalCfoScreen extends StatefulWidget {
 
 class _PersonalCfoScreenState extends State<PersonalCfoScreen> {
   late final PersonalCfoManager _manager;
+  final _showTitle = ValueNotifier(false);
 
   @override
   void initState() {
@@ -73,6 +74,7 @@ class _PersonalCfoScreenState extends State<PersonalCfoScreen> {
               valueListenable: _manager.messagesNotifier,
               builder: (_, messages, _) {
                 if (messages.isEmpty) {
+                  _showTitle.value = false;
                   return Center(
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
@@ -90,6 +92,7 @@ class _PersonalCfoScreenState extends State<PersonalCfoScreen> {
                   );
                 }
 
+                _showTitle.value = true;
                 return ListView.builder(
                   controller: _manager.scrollController,
                   padding: EdgeInsets.only(
@@ -164,14 +167,19 @@ class _PersonalCfoScreenState extends State<PersonalCfoScreen> {
                   return ValueListenableBuilder(
                     valueListenable: _manager.isArchived,
                     builder: (_, isArchived, _) {
-                      return ChatHeader(
-                        title: title.text,
-                        isArchived: isArchived,
-                        saveTitle: _manager.changeTitle,
-                        onAiShare: _manager.shareToAi,
-                        onShare: _manager.shareChat,
-                        toggleArchive: _manager.toggleArchiveThread,
-                        onDelete: _manager.deleteThread,
+                      return ValueListenableBuilder(
+                        valueListenable: _showTitle,
+                        builder: (_, showTitle, _) {
+                          return ChatHeader(
+                            title: title.text,
+                            isArchived: isArchived,
+                            saveTitle: _manager.changeTitle,
+                            onAiShare: _manager.shareToAi,
+                            onShare: _manager.shareChat,
+                            toggleArchive: _manager.toggleArchiveThread,
+                            onDelete: _manager.deleteThread,
+                          );
+                        },
                       );
                     },
                   );
