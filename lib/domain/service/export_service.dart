@@ -32,9 +32,11 @@ class ExportService {
     final fbHistory = AppCoordinator.instance.history.value;
     fbHistory.sort((a, b) => b.date.compareTo(a.date));
 
-    final history = fbHistory
-        .getRange(0, _kContextHistoryLimit)
-        .toList();
+    final limit = fbHistory.length < _kContextHistoryLimit
+        ? fbHistory.length
+        : _kContextHistoryLimit;
+
+    final history = fbHistory.getRange(0, limit).toList();
 
     if (history.isEmpty) return const [];
 
@@ -42,7 +44,7 @@ class ExportService {
 
     return List.generate(totalCount, (index) {
       final snapshot = history[index];
-      final isRecentFullSnapshot = (index+1) <= _kFullSnapshotTailCount;
+      final isRecentFullSnapshot = (index + 1) <= _kFullSnapshotTailCount;
 
       if (!isRecentFullSnapshot) {
         return snapshot.toSummary();
