@@ -81,7 +81,7 @@ class SmLogger {
   static String error(
     String message, {
     Object? payload,
-    Exception? exception,
+    Object? exception,
     StackTrace? stackTrace,
   }) {
     final buffer = StringBuffer();
