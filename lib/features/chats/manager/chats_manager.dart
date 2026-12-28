@@ -15,7 +15,7 @@ class ChatsManager {
 
   final ValueNotifier<bool> _showArchived = ValueNotifier(false);
 
-  ValueListenable<bool> get showArchivedNotifier => _showArchived;
+  ValueListenable<bool> get showArchived => _showArchived;
 
   ChatsManager(this._context);
 

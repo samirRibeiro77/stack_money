@@ -175,10 +175,7 @@ class FirebaseCfoChatRepository extends BaseFirebaseRepository {
 
     _collection
         .doc(threadId)
-        .update({
-          ModelKey.isArchived: isArchive,
-          ModelKey.updateAt: Timestamp.now(),
-        })
+        .update({ModelKey.isArchived: isArchive})
         .then((_) {
           SmLogger.info('Archived status updated: $threadId ($isArchive)');
         })

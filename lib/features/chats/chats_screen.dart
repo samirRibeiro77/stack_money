@@ -53,7 +53,7 @@ class _ChatsScreenState extends State<ChatsScreen> {
       children: [
         ExpandableHeader(
           title: l10n.aiThreads,
-          validation: _manager.showArchivedNotifier,
+          validation: _manager.showArchived,
           toggle: _manager.toggleShowArchived,
           activeIcon: Icons.archive_outlined,
           inactiveIcon: Icons.unarchive_outlined,
@@ -72,10 +72,10 @@ class _ChatsScreenState extends State<ChatsScreen> {
             final allThreads = List.of(fbThreads);
 
             return ValueListenableBuilder(
-              valueListenable: _manager.showArchivedNotifier,
+              valueListenable: _manager.showArchived,
               builder: (_, showArchived, _) {
                 final filteredThreads = allThreads
-                    .where((p) => showArchived ? true : !p.isArchived)
+                    .where((p) => showArchived == p.isArchived)
                     .toList();
 
                 return Column(
