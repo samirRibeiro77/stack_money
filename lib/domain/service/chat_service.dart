@@ -1,21 +1,37 @@
+import 'dart:async';
+
 import 'package:firebase_remote_config/firebase_remote_config.dart';
+import 'package:flutter/foundation.dart';
 import 'package:google_generative_ai/google_generative_ai.dart';
 import 'package:stack_money/core/exceptions/exception_scope.dart';
 import 'package:stack_money/core/exceptions/stack_money_exception.dart';
+import 'package:stack_money/core/helpers/action_parser.dart';
 import 'package:stack_money/core/l10n/app_localizations.dart';
 import 'package:stack_money/core/providers/app_coordinator.dart';
 import 'package:stack_money/core/utils/result.dart';
+import 'package:stack_money/core/utils/sm_logger.dart';
 import 'package:stack_money/data/enum/message_sender.dart';
 import 'package:stack_money/data/helper/firebase_key.dart';
 import 'package:stack_money/data/models/chat_message_model.dart';
 import 'package:stack_money/data/models/chat_thread_model.dart';
 import 'package:stack_money/data/repository/firebase_cfo_chat_repository.dart';
 import 'package:stack_money/data/repository/shared_preferences_repository.dart';
+import 'package:stack_money/domain/service/export_service.dart';
 
 class ChatManagementService {
   final _remoteConfig = FirebaseRemoteConfig.instance;
   final _repository = FirebaseCfoChatRepository();
   final _localRepo = SharedPreferencesRepository();
+
+  static final ValueNotifier<Set<String>> _activeGenerations = ValueNotifier(
+    <String>{},
+  );
+
+  ValueListenable<Set<String>> get activeGenerationsNotifier =>
+      _activeGenerations;
+
+  bool isGenerating(String threadId) =>
+      _activeGenerations.value.contains(threadId);
 
   /// Centralized instance of GenerativeModel
   GenerativeModel _getGenerativeModel(String systemInstruction) {
@@ -152,6 +168,170 @@ class ChatManagementService {
         exception: e as Exception,
         stackTrace: stack,
       );
+    }
+  }
+
+  /// Format user-facing error message by stripping logger decorations and exception prefixes
+  String formatErrorMessage(Object e) {
+    Object raw = e;
+    if (e is StackMoneyException) {
+      raw = e.exception ?? e.message;
+    }
+    var str = raw.toString().trim();
+
+    if (str.contains('☣️')) {
+      final lines = str.split('\n');
+      final cleanLines = <String>[];
+      for (final line in lines) {
+        if (line.contains('☣️')) {
+          cleanLines.add(line.replaceAll('☣️', '').trim());
+        }
+      }
+      if (cleanLines.isNotEmpty) {
+        str = cleanLines.join('\n');
+      }
+    }
+
+    str = str.replaceAll(RegExp(r'^[A-Za-z0-9_]+Exception:\s*'), '');
+    str = str.replaceAll(RegExp(r'^[A-Za-z0-9_]+Error:\s*'), '');
+    str = str.replaceAll(RegExp(r'^\[[A-Z_]+\]\s*'), '');
+
+    return str.trim();
+  }
+
+  /// Send message and start asynchronous background AI response generation
+  Future<void> sendAndGenerateResponse({
+    required ChatThreadModel thread,
+    required String userPrompt,
+    ChatMessageModel? retryUserMessage,
+    AppLocalizations? l10n,
+  }) async {
+    final cleanText = retryUserMessage?.text ?? userPrompt.trim();
+    if (cleanText.isEmpty && retryUserMessage == null) return;
+    if (_activeGenerations.value.contains(thread.id)) return;
+
+    var currentThread = thread;
+    if (currentThread.lastMessage.isEmpty) {
+      currentThread = currentThread.copyWith(lastMessage: cleanText);
+      await saveThread(currentThread);
+    }
+
+    final userMessage =
+        retryUserMessage ??
+        ChatMessageModel(
+          sender: MessageSender.user,
+          text: cleanText,
+          failedSend: false,
+        );
+
+    await saveMessage(currentThread.id, userMessage);
+
+    final aiPlaceholder = ChatMessageModel(
+      sender: MessageSender.cfoAi,
+      text: '',
+    );
+    await _repository.saveMessage(currentThread.id, aiPlaceholder);
+
+    _activeGenerations.value = {..._activeGenerations.value, currentThread.id};
+
+    unawaited(
+      _processAiGeneration(
+        thread: currentThread,
+        userPrompt: cleanText,
+        aiPlaceholder: aiPlaceholder,
+        userMessage: userMessage,
+        l10n: l10n,
+      ),
+    );
+  }
+
+  Future<void> _processAiGeneration({
+    required ChatThreadModel thread,
+    required String userPrompt,
+    required ChatMessageModel aiPlaceholder,
+    required ChatMessageModel userMessage,
+    AppLocalizations? l10n,
+  }) async {
+    try {
+      final messagesResult = await fetchMessages(thread.id);
+      final history = messagesResult.isSuccess
+          ? messagesResult.getOrThrow()
+          : <ChatMessageModel>[];
+
+      final cleanHistory = history
+          .where((m) => m.id != aiPlaceholder.id)
+          .toList();
+
+      final data = await ExportService().extractDataToAI();
+
+      final responseStream = generateCfoResponseStream(
+        userPrompt: userPrompt,
+        liveContextJson: data.json,
+        history: cleanHistory,
+      );
+
+      final StringBuffer accumulatedText = StringBuffer();
+      DateTime lastUpdate = DateTime.now();
+
+      await for (final chunk in responseStream) {
+        accumulatedText.write(chunk);
+
+        final now = DateTime.now();
+        if (now.difference(lastUpdate).inMilliseconds > 300) {
+          lastUpdate = now;
+          final streamingMessage = aiPlaceholder.copyWith(
+            text: accumulatedText.toString(),
+          );
+          await _repository.saveMessage(thread.id, streamingMessage);
+        }
+      }
+
+      final rawResponseText = accumulatedText.toString();
+      final parsed = ActionParser.parse(rawResponseText);
+
+      final finalAiMessage = aiPlaceholder.copyWith(
+        text: parsed.cleanText,
+        proposedAction: parsed.action,
+      );
+
+      await saveMessage(thread.id, finalAiMessage);
+
+      final currentThreadResult = await fetchMessages(thread.id);
+      final updatedMessages = currentThreadResult.isSuccess
+          ? currentThreadResult.getOrThrow()
+          : <ChatMessageModel>[];
+
+      if (thread.title.isEmpty && l10n != null) {
+        try {
+          final titleResult = await generateTitle(
+            l10n,
+            messages: updatedMessages,
+          );
+          if (titleResult.isSuccess) {
+            await updateThreadTitle(thread.id, titleResult.getOrThrow());
+          }
+        } catch (_) {
+          await updateThreadTitle(thread.id, l10n.newChat);
+        }
+      }
+    } catch (e, stack) {
+      SmLogger.error(
+        'Async CFO AI response generation failed',
+        exception: e,
+        payload: {'threadId': thread.id},
+        stackTrace: stack,
+      );
+
+      // Save user message as failed so retry button appears on user message
+      final failedUserMsg = userMessage.copyWith(failedSend: true);
+      await saveMessage(thread.id, failedUserMsg);
+
+      // Delete AI placeholder from Firebase so error is NOT saved to Firebase
+      await deleteMessage(thread.id, aiPlaceholder.id);
+    } finally {
+      final updatedSet = Set<String>.from(_activeGenerations.value)
+        ..remove(thread.id);
+      _activeGenerations.value = updatedSet;
     }
   }
 
@@ -296,6 +476,26 @@ class ChatManagementService {
     }
   }
 
+  /// Delete a single message from thread
+  Future<Result<void>> deleteMessage(String threadId, String messageId) async {
+    try {
+      await _repository.deleteMessage(threadId, messageId);
+      return Success(null);
+    } on StackMoneyException catch (e) {
+      return Failure(e);
+    } catch (e, stack) {
+      return Failure(
+        StackMoneyException(
+          message: 'Error deleting message',
+          scope: ExceptionScope.service,
+          payload: {'threadId': threadId, 'messageId': messageId},
+          exception: e as Exception,
+          stackTrace: stack,
+        ),
+      );
+    }
+  }
+
   /// Draft a message on local storage
   Future<Result<void>> draftMessage(String threadId, String text) async {
     try {
@@ -329,8 +529,8 @@ class ChatManagementService {
         StackMoneyException(
           message: 'Error drafting message',
           scope: ExceptionScope.service,
-          exception: e as Exception,
           payload: {'threadId': threadId},
+          exception: e as Exception,
           stackTrace: stack,
         ),
       );

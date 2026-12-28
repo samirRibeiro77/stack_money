@@ -228,6 +228,31 @@ class FirebaseCfoChatRepository extends BaseFirebaseRepository {
     }
   }
 
+  /// Deleta uma mensagem específica da subcoleção de mensagens da thread
+  Future<void> deleteMessage(String threadId, String messageId) async {
+    SmLogger.debug(
+      'Deleting message',
+      payload: {'threadId': threadId, 'messageId': messageId},
+    );
+
+    try {
+      await _collection
+          .doc(threadId)
+          .collection(FirebaseKey.messages)
+          .doc(messageId)
+          .delete();
+      SmLogger.info('Message deleted: $messageId');
+    } catch (e, stack) {
+      throw StackMoneyException(
+        message: 'Delete message failed',
+        scope: ExceptionScope.database,
+        payload: {'threadId': threadId, 'messageId': messageId},
+        exception: e as Exception,
+        stackTrace: stack,
+      );
+    }
+  }
+
   /// Ouve em tempo real todas as conversas não arquivadas do usuário
   Stream<List<ChatThreadModel>> watchThreads() {
     SmLogger.debug('Watching threads', payload: {});
