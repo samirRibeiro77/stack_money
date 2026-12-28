@@ -14,6 +14,7 @@ import 'package:stack_money/features/plan_edit/widgets/editable_title.dart';
 class ChatHeader extends StatelessWidget {
   final String title;
   final bool isArchived;
+  final bool hasCfoResponse;
   final ValueChanged<String> saveTitle;
   final VoidCallback onAiShare;
   final VoidCallback onShare;
@@ -23,6 +24,7 @@ class ChatHeader extends StatelessWidget {
   const ChatHeader({
     required this.title,
     required this.isArchived,
+    required this.hasCfoResponse,
     required this.saveTitle,
     required this.onAiShare,
     required this.onShare,
@@ -60,22 +62,25 @@ class ChatHeader extends StatelessWidget {
     if (context.mounted) {
       final l10n = AppLocalizations.of(context)!;
 
-      final historyMessage = data.history
-          .map(
-            (h) => l10n.contextHistory(
-              StackMoneyString.formatDate(
-                h.date.toDate(),
-                showYear: true,
-                fullYear: true,
-                hideSameYear: false,
-              ),
-              StackMoneyString.formatMoney(h.total, symbol: true),
-            ),
-          )
-          .join('\n');
+      final until = StackMoneyString.formatDate(
+        data.history.first.date.toDate(),
+        showYear: true,
+        fullYear: true,
+        hideSameYear: false,
+      );
+
+      final from = StackMoneyString.formatDate(
+        data.history.last.date.toDate(),
+        showYear: true,
+        fullYear: true,
+        hideSameYear: false,
+      );
+
       final message = l10n.contextMessage(
         data.buckets.length,
+        from,
         data.currentPlan?.name ?? l10n.noCurrentPlan,
+        until,
       );
 
       showDialog(
@@ -84,7 +89,6 @@ class ChatHeader extends StatelessWidget {
           color: StackMoneyTheme.platinumSilver,
           title: l10n.context,
           message: message,
-          note: historyMessage,
         ),
       );
     }
@@ -125,7 +129,7 @@ class ChatHeader extends StatelessWidget {
             ),
           ),
 
-          if (title.isNotEmpty) ...[
+          if (title.isNotEmpty || hasCfoResponse) ...[
             /// Title
             SizedBox(width: AppSizes.sizedBoxSmall),
             Expanded(

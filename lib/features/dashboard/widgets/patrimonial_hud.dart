@@ -176,14 +176,31 @@ class _PatrimonialHudState extends State<PatrimonialHud>
                                   mutedColor: StackMoneyTheme.mutedGrey,
                                 ),
                                 if (!isSecureActive) ...[
-                                  Icon(
-                                    hideDetails
-                                        ? Icons.arrow_drop_down
-                                        : Icons.arrow_drop_up,
-                                    color: hideDetails
-                                        ? StackMoneyTheme.cyanNeon
-                                        : StackMoneyTheme.magentaNeon,
-                                    size: AppSizes.x7,
+                                  AnimatedSwitcher(
+                                    duration: const Duration(milliseconds: 300),
+                                    transitionBuilder:
+                                        (
+                                          Widget child,
+                                          Animation<double> animation,
+                                        ) {
+                                          return ScaleTransition(
+                                            scale: animation,
+                                            child: RotationTransition(
+                                              turns: animation,
+                                              child: child,
+                                            ),
+                                          );
+                                        },
+                                    child: Icon(
+                                      hideDetails
+                                          ? Icons.arrow_drop_down
+                                          : Icons.arrow_drop_up,
+                                      key: ValueKey('detailIcon_$hideDetails'),
+                                      color: hideDetails
+                                          ? StackMoneyTheme.cyanNeon
+                                          : StackMoneyTheme.magentaNeon,
+                                      size: AppSizes.x7,
+                                    ),
                                   ),
                                 ],
                               ],
@@ -191,36 +208,41 @@ class _PatrimonialHudState extends State<PatrimonialHud>
                           ],
                         ),
                         if (!isSecureActive && !hideDetails) ...[
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              Row(
-                                children: [
-                                  const Icon(
-                                    Icons.savings_outlined,
-                                    color: StackMoneyTheme.magentaNeon,
-                                    size: AppSizes.x10,
-                                  ),
-                                  const SizedBox(width: AppSizes.x2),
-                                  Text(
-                                    l10n.lockedAssets,
-                                    style: textTheme.labelMedium,
-                                  ),
-                                ],
-                              ),
-                              SecurityText(
-                                StackMoneyString.formatMoney(
-                                  investment,
-                                  symbol: true,
+                          Padding(
+                            padding: EdgeInsets.only(
+                              left: AppSizes.sizedBoxMedium,
+                            ),
+                            child: Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                Row(
+                                  children: [
+                                    const Icon(
+                                      Icons.savings_outlined,
+                                      color: StackMoneyTheme.magentaNeon,
+                                      size: AppSizes.x10,
+                                    ),
+                                    const SizedBox(width: AppSizes.x2),
+                                    Text(
+                                      l10n.lockedAssets,
+                                      style: textTheme.labelMedium,
+                                    ),
+                                  ],
                                 ),
-                                type: SecurityType.mask,
-                                style: textTheme.bodyMedium?.copyWith(
-                                  fontWeight: FontWeight.bold,
+                                SecurityText(
+                                  StackMoneyString.formatMoney(
+                                    investment,
+                                    symbol: true,
+                                  ),
+                                  type: SecurityType.mask,
+                                  style: textTheme.bodyMedium?.copyWith(
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                  activeColor: StackMoneyTheme.platinumSilver,
+                                  mutedColor: StackMoneyTheme.mutedGrey,
                                 ),
-                                activeColor: StackMoneyTheme.platinumSilver,
-                                mutedColor: StackMoneyTheme.mutedGrey,
-                              ),
-                            ],
+                              ],
+                            ),
                           ),
                         ],
                       ],

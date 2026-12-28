@@ -148,7 +148,7 @@ class FirebaseCfoChatRepository extends BaseFirebaseRepository {
 
     _collection
         .doc(threadId)
-        .update({ModelKey.title: title, ModelKey.updateAt: Timestamp.now()})
+        .update({ModelKey.title: title})
         .then((_) {
           SmLogger.info('Title updated: $threadId ($title)');
         })
@@ -156,10 +156,7 @@ class FirebaseCfoChatRepository extends BaseFirebaseRepository {
           throw StackMoneyException(
             message: 'Update CFO thread title failed',
             scope: ExceptionScope.database,
-            payload: {
-              ModelKey.title: title,
-              ModelKey.updateAt: Timestamp.now(),
-            },
+            payload: {ModelKey.id: threadId, ModelKey.title: title},
             exception: e as Exception,
             stackTrace: stack,
           );
@@ -175,10 +172,7 @@ class FirebaseCfoChatRepository extends BaseFirebaseRepository {
 
     _collection
         .doc(threadId)
-        .update({
-          ModelKey.isArchived: isArchive,
-          ModelKey.updateAt: Timestamp.now(),
-        })
+        .update({ModelKey.isArchived: isArchive})
         .then((_) {
           SmLogger.info('Archived status updated: $threadId ($isArchive)');
         })
@@ -225,6 +219,31 @@ class FirebaseCfoChatRepository extends BaseFirebaseRepository {
         message: 'Save ${message.sender.name} message failed',
         scope: ExceptionScope.database,
         payload: {'threadId': threadId, 'message': message.toJson()},
+        exception: e as Exception,
+        stackTrace: stack,
+      );
+    }
+  }
+
+  /// Deleta uma mensagem específica da subcoleção de mensagens da thread
+  Future<void> deleteMessage(String threadId, String messageId) async {
+    SmLogger.debug(
+      'Deleting message',
+      payload: {'threadId': threadId, 'messageId': messageId},
+    );
+
+    try {
+      await _collection
+          .doc(threadId)
+          .collection(FirebaseKey.messages)
+          .doc(messageId)
+          .delete();
+      SmLogger.info('Message deleted: $messageId');
+    } catch (e, stack) {
+      throw StackMoneyException(
+        message: 'Delete message failed',
+        scope: ExceptionScope.database,
+        payload: {'threadId': threadId, 'messageId': messageId},
         exception: e as Exception,
         stackTrace: stack,
       );

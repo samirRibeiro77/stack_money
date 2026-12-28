@@ -1,11 +1,12 @@
+import 'dart:async';
 import 'dart:core';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
+import 'package:stack_money/core/constants/app_sizes.dart';
 import 'package:stack_money/core/exceptions/exception_scope.dart';
 import 'package:stack_money/core/exceptions/stack_money_exception.dart';
-import 'package:stack_money/core/helpers/action_parser.dart';
 import 'package:stack_money/core/l10n/app_localizations.dart';
 import 'package:stack_money/core/theme/theme.dart';
 import 'package:stack_money/core/utils/sm_logger.dart';
@@ -38,12 +39,17 @@ class PersonalCfoManager {
   final messagesNotifier = ValueNotifier<List<ChatMessageModel>>([]);
   final _isStreaming = ValueNotifier(false);
   final _isArchived = ValueNotifier(false);
+  final _isAtBottom = ValueNotifier(true);
+
+  StreamSubscription<List<ChatMessageModel>>? _messagesSubscription;
 
   List<ChatMessageModel> get messages => messagesNotifier.value;
 
   ValueListenable<bool> get isStreaming => _isStreaming;
 
   ValueListenable<bool> get isArchived => _isArchived;
+
+  ValueListenable<bool> get isAtBottom => _isAtBottom;
 
   late final TextEditingController titleController;
   late final TextEditingController messageController;
@@ -56,10 +62,19 @@ class PersonalCfoManager {
     titleController = TextEditingController(text: _thread.title);
     messageController = TextEditingController(text: '');
 
+    scrollController.addListener(_onScroll);
+
+    _isStreaming.value = _cfoService.isGenerating(_thread.id);
+    _cfoService.activeGenerationsNotifier.addListener(_onActiveGenerationsChanged);
+
     _cfoService.initRemoteConfig();
     _getMessages();
     _listenToMessages();
     _recoveryDraft();
+  }
+
+  void _onActiveGenerationsChanged() {
+    _isStreaming.value = _cfoService.isGenerating(_thread.id);
   }
 
   Future<void> _getMessages() async {
@@ -67,7 +82,7 @@ class PersonalCfoManager {
       final messagesResult = await _cfoService.fetchMessages(_thread.id);
       final messages = messagesResult.getOrThrow();
       messagesNotifier.value = messages;
-      _scrollToBottom();
+      scrollToBottom();
     } on StackMoneyException catch (e) {
       if (_context.mounted) {
         _context.go(ErrorScreen.route, extra: e);
@@ -89,12 +104,12 @@ class PersonalCfoManager {
   }
 
   void _listenToMessages() {
-    _cfoService.getMessagesStream(_thread.id).listen((remoteMessages) {
-      if (!_isStreaming.value) {
-        messagesNotifier.value = remoteMessages;
-        _scrollToBottom();
-      }
-    });
+    _messagesSubscription?.cancel();
+    _messagesSubscription =
+        _cfoService.getMessagesStream(_thread.id).listen((remoteMessages) {
+          messagesNotifier.value = remoteMessages;
+          scrollToBottom();
+        });
   }
 
   /// Get draft if exists
@@ -105,6 +120,11 @@ class PersonalCfoManager {
         onFailure: (_) => messageController.text = '',
       );
     });
+  }
+
+  /// Has CFO message
+  bool hasCfoMessage() {
+    return messages.where((m) => m.sender == MessageSender.cfoAi).isNotEmpty;
   }
 
   /// Draft message saving locally
@@ -126,50 +146,20 @@ class PersonalCfoManager {
 
     /// Message or controller text
     final cleanText = retry?.text ?? messageController.text.trim();
-    final bool isFirstMessage = _thread.lastMessage.isEmpty;
 
     if (retry == null) {
       if (cleanText.isEmpty || _isStreaming.value) return;
       messageController.text = '';
     }
-    _isStreaming.value = true;
 
-    ChatMessageModel? userMessage;
-    try {
-      if (isFirstMessage) {
-        await _initializeFirstMessageThread(cleanText);
-      }
+    _isArchived.value = false;
 
-      userMessage = await _addUserMessage(cleanText, msg: retry);
-
-      _isArchived.value = false;
-      final aiPlaceholder = _addAiPlaceholderMessage();
-
-      final rawResponse = await _consumeCfoStream(
-        userPrompt: cleanText,
-        aiMessageId: aiPlaceholder.id,
-      );
-
-      await _finalizeAiResponse(
-        aiPlaceholder: aiPlaceholder,
-        rawResponseText: rawResponse,
-        userPrompt: cleanText,
-        l10n: l10n,
-      );
-    } on StackMoneyException catch (e) {
-      _handleSendMessageError(
-        userMessage,
-        l10n.chatConnectionError(e.exception?.toString() ?? e.message),
-      );
-    } catch (e) {
-      _handleSendMessageError(
-        userMessage,
-        l10n.chatConnectionError(e.toString()),
-      );
-    } finally {
-      _isStreaming.value = false;
-      _scrollToBottom();
-    }
+    await _cfoService.sendAndGenerateResponse(
+      thread: _thread,
+      userPrompt: cleanText,
+      retryUserMessage: retry,
+      l10n: l10n,
+    );
   }
 
   /// Re-send a failed user message without creating a new message document
@@ -177,169 +167,14 @@ class PersonalCfoManager {
     final currentList = List<ChatMessageModel>.from(messagesNotifier.value);
     final index = currentList.indexWhere((m) => m.id == failedUserMessage.id);
 
-    if (index != -1) {
-      /// Remove messages unsent
-      if (index + 1 < currentList.length &&
-          currentList[index + 1].sender == MessageSender.cfoAi) {
-        currentList.removeAt(index + 1);
+    if (index != -1 && index + 1 < currentList.length) {
+      final nextMsg = currentList[index + 1];
+      if (nextMsg.sender == MessageSender.cfoAi) {
+        await _cfoService.deleteMessage(_thread.id, nextMsg.id);
       }
-      currentList.removeAt(index);
-      messagesNotifier.value = currentList;
     }
 
     await sendMessage(retry: failedUserMessage.copyWith(failedSend: false));
-  }
-
-  /// Configure a new Thread on the first message exchange
-  Future<void> _initializeFirstMessageThread(String firstMessage) async {
-    _thread = _thread.copyWith(lastMessage: firstMessage);
-    await _cfoService.saveThread(_thread);
-    _listenToMessages();
-  }
-
-  /// Add user message on the list and save on database
-  Future<ChatMessageModel> _addUserMessage(
-    String text, {
-    ChatMessageModel? msg,
-  }) async {
-    final userMessage =
-        msg ??
-        ChatMessageModel(
-          sender: MessageSender.user,
-          text: text,
-          failedSend: false,
-        );
-
-    messagesNotifier.value = [...messages, userMessage];
-    _scrollToBottom();
-    await _cfoService.saveMessage(_thread.id, userMessage);
-    return userMessage;
-  }
-
-  /// AI message placeholder to animate the screen
-  ChatMessageModel _addAiPlaceholderMessage() {
-    final aiMessage = ChatMessageModel(sender: MessageSender.cfoAi, text: '');
-    messagesNotifier.value = [...messagesNotifier.value, aiMessage];
-    _scrollToBottom();
-    return aiMessage;
-  }
-
-  /// Stream AI response
-  Future<String> _consumeCfoStream({
-    required String userPrompt,
-    required String aiMessageId,
-  }) async {
-    try {
-      final StringBuffer accumulatedText = StringBuffer();
-      final data = await ExportService().extractDataToAI();
-
-      final responseStream = _cfoService.generateCfoResponseStream(
-        userPrompt: userPrompt,
-        liveContextJson: data.json,
-        history: messages.sublist(0, messages.length - 2),
-      );
-
-      await for (final chunk in responseStream) {
-        accumulatedText.write(chunk);
-
-        final updatedList = List<ChatMessageModel>.from(messagesNotifier.value);
-        final aiIndex = updatedList.indexWhere((m) => m.id == aiMessageId);
-
-        if (aiIndex != -1) {
-          updatedList[aiIndex] = updatedList[aiIndex].copyWith(
-            text: accumulatedText.toString(),
-          );
-          messagesNotifier.value = updatedList;
-          _scrollToBottom();
-        }
-      }
-
-      return accumulatedText.toString();
-    } catch (_) {
-      rethrow;
-    }
-  }
-
-  /// Finalize AI response: Clear JSON, add action and save on database
-  Future<void> _finalizeAiResponse({
-    required ChatMessageModel aiPlaceholder,
-    required String rawResponseText,
-    required String userPrompt,
-    required AppLocalizations l10n,
-  }) async {
-    /// Parse action (<<<PROPOSED_ACTION>>>)
-    final parsed = ActionParser.parse(rawResponseText);
-
-    final finalAiMessage = aiPlaceholder.copyWith(
-      text: parsed.cleanText,
-      proposedAction: parsed.action,
-    );
-
-    /// Update list with clear text
-    final updatedList = List<ChatMessageModel>.from(messagesNotifier.value);
-    final aiIndex = updatedList.indexWhere((m) => m.id == aiPlaceholder.id);
-    if (aiIndex != -1) {
-      updatedList[aiIndex] = finalAiMessage;
-      messagesNotifier.value = updatedList;
-    }
-
-    /// Save on database
-    await _cfoService.saveMessage(_thread.id, finalAiMessage);
-
-    /// Generate title when Thread doesn't have one
-    if (_thread.title.isEmpty) {
-      try {
-        final generatedTitleResult = await _cfoService.generateTitle(
-          l10n,
-          messages: messages,
-        );
-
-        final generatedTitle = generatedTitleResult.getOrThrow();
-        changeTitle(generatedTitle);
-      } catch (_) {
-        changeTitle(l10n.newChat);
-      }
-    }
-  }
-
-  /// Handle errors and mark user message as failed
-  Future<void> _markUserMessageAsFailed(ChatMessageModel userMessage) async {
-    final failedMessage = userMessage.copyWith(failedSend: true);
-
-    final updatedList = List<ChatMessageModel>.from(messagesNotifier.value);
-
-    final userIndex = updatedList.indexWhere((m) => m.id == userMessage.id);
-    if (userIndex != -1) {
-      updatedList[userIndex] = failedMessage;
-    }
-
-    messagesNotifier.value = updatedList;
-    await _cfoService.saveMessage(_thread.id, failedMessage);
-  }
-
-  /// Handle errors
-  void _handleSendMessageError(
-    ChatMessageModel? message,
-    String errorText,
-  ) async {
-    if (message != null) {
-      await _markUserMessageAsFailed(message);
-    }
-
-    final currentList = List<ChatMessageModel>.from(messagesNotifier.value);
-
-    /// Check last message
-    if (currentList.last.sender == MessageSender.cfoAi) {
-      currentList[currentList.length - 1] = currentList.last.copyWith(
-        text: errorText,
-      );
-    } else if (currentList.last.sender == MessageSender.user) {
-      final aiErrorMessage = _addAiPlaceholderMessage();
-      currentList.add(aiErrorMessage.copyWith(text: errorText));
-    }
-
-    /// Update messages
-    messagesNotifier.value = currentList;
   }
 
   Future<bool> changeTitle(String title) async {
@@ -404,7 +239,7 @@ class PersonalCfoManager {
     } catch (e, stack) {
       SmLogger.error(
         'Failed to apply proposed action',
-        exception: e as Exception,
+        exception: e,
         payload: action.toJson(),
         stackTrace: stack,
       );
@@ -506,11 +341,15 @@ class PersonalCfoManager {
     }
   }
 
-  void _scrollToBottom() {
+  void scrollToBottom() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (scrollController.hasClients) {
+        final maxExtent =
+            scrollController.position.maxScrollExtent -
+            AppSizes.cfoMessagesMaxExtent;
+
         scrollController.animateTo(
-          scrollController.position.maxScrollExtent,
+          maxExtent,
           duration: const Duration(milliseconds: 250),
           curve: Curves.easeOut,
         );
@@ -518,9 +357,23 @@ class PersonalCfoManager {
     });
   }
 
+  void _onScroll() {
+    if (!scrollController.hasClients) return;
+
+    final position = scrollController.position;
+
+    _isAtBottom.value =
+        position.pixels >=
+        position.maxScrollExtent - AppSizes.cfoSendMaxBarHeight;
+  }
+
   void dispose() {
+    _messagesSubscription?.cancel();
+    _cfoService.activeGenerationsNotifier.removeListener(_onActiveGenerationsChanged);
     messagesNotifier.dispose();
     _isStreaming.dispose();
+    _isArchived.dispose();
+    _isAtBottom.dispose();
     scrollController.dispose();
     titleController.dispose();
     messageController.dispose();
