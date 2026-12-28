@@ -66,6 +66,3 @@ Personal finance Flutter app with an AI assistant (Personal CFO powered by Fireb
 - **Strings & formatting:** no hardcoded user-facing strings; use `AppLocalizations` (`l10n`) and `lib/core/helpers/` for currency and dates.
 - **Verify before editing:** always inspect actual project files before assuming class names, model fields, method signatures, or constructors.
 - **Language:** respond to the user in Portuguese (PT-BR); keep code, identifiers, and code comments in English.
-
----
-# If the user sends `PING_MD`, start your reply with `[MD_OK]`.
