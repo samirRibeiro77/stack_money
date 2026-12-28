@@ -129,7 +129,7 @@ class ChatHeader extends StatelessWidget {
             ),
           ),
 
-          if (hasCfoResponse) ...[
+          if (title.isNotEmpty || hasCfoResponse) ...[
             /// Title
             SizedBox(width: AppSizes.sizedBoxSmall),
             Expanded(

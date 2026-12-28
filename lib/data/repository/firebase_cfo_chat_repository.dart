@@ -148,7 +148,7 @@ class FirebaseCfoChatRepository extends BaseFirebaseRepository {
 
     _collection
         .doc(threadId)
-        .update({ModelKey.title: title, ModelKey.updateAt: Timestamp.now()})
+        .update({ModelKey.title: title})
         .then((_) {
           SmLogger.info('Title updated: $threadId ($title)');
         })
@@ -156,10 +156,7 @@ class FirebaseCfoChatRepository extends BaseFirebaseRepository {
           throw StackMoneyException(
             message: 'Update CFO thread title failed',
             scope: ExceptionScope.database,
-            payload: {
-              ModelKey.title: title,
-              ModelKey.updateAt: Timestamp.now(),
-            },
+            payload: {ModelKey.id: threadId, ModelKey.title: title},
             exception: e as Exception,
             stackTrace: stack,
           );
