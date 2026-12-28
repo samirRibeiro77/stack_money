@@ -122,6 +122,11 @@ class PersonalCfoManager {
     });
   }
 
+  /// Has CFO message
+  bool hasCfoMessage() {
+    return messages.where((m) => m.sender == MessageSender.cfoAi).isNotEmpty;
+  }
+
   /// Draft message saving locally
   void draftMessage() {
     _cfoService.draftMessage(_thread.id, messageController.text);

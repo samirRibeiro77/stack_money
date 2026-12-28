@@ -166,6 +166,7 @@ class _PersonalCfoScreenState extends State<PersonalCfoScreen> {
                     builder: (_, isArchived, _) {
                       return ChatHeader(
                         title: title.text,
+                        hasCfoResponse: _manager.hasCfoMessage(),
                         isArchived: isArchived,
                         saveTitle: _manager.changeTitle,
                         onAiShare: _manager.shareToAi,
